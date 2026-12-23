@@ -106,6 +106,14 @@ Places and times are sent to Google Maps Platform to compute each answer. Signin
 
 The directory version (`should-i-leave-now-app.onrender.com`) has Baton analytics off by default. It is on only for selected users, after they sign in: our test accounts and beta customers who agreed to help improve the product. For everyone else, nothing is sent to analytics. The Standard version records tool calls, including inputs and results, with [Baton](https://goodtiming.ai) analytics to improve the connector. See the full [privacy policy](PRIVACY.md).
 
+## Troubleshooting
+
+- **The first answer takes about a minute.** The server was asleep. Ask again.
+- **"Couldn't find" an address.** Add the city, or use a full street address.
+- **"No transit route found."** There may be no service at that time. Ask for walking, biking or driving.
+- **"Sign in to use saved places."** Sign in from the card in the chat, or reconnect the connector in your settings.
+- **"Too many requests."** Wait a minute. Each address gets 60 requests a minute.
+
 ## Support
 
 Open an issue at [github.com/ethan-verma/should-I-leave-now-MCP/issues](https://github.com/ethan-verma/should-I-leave-now-MCP/issues).

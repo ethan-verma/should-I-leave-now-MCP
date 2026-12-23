@@ -154,7 +154,8 @@ async def compare_ways_to_get_there(
 ) -> dict:
     """Compare walking, biking, transit and driving for one trip: minutes, distance, arrival time, transit details.
 
-    Options come back fastest first.
+    Options come back earliest arrival first. On transit, leave_door can be later than the
+    departure time asked for, because it's timed to the next bus or train.
     """
     log.info("tool=compare_ways_to_get_there")
     c: dict = {}

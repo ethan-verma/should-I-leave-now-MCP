@@ -1,6 +1,6 @@
 # Privacy Policy: Should I Leave Now?
 
-Effective November 17, 2026
+Effective December 23, 2026
 
 Should I Leave Now? is an MCP connector that answers trip-timing questions (when to leave, which train to catch, the weather on the way) using live Google Maps Platform data. This policy explains what data the connector handles when an AI assistant such as Claude calls its tools.
 
@@ -11,13 +11,30 @@ Using the trip tools needs no account. Signing in is optional and only needed to
 - **Places**: the addresses or place names given as a trip's start, stops and destination.
 - **Times**: when you want to leave or arrive, and how long you plan to stay at each stop.
 - **Trip options**: travel mode, buffer minutes and similar settings.
-- **A short purpose note**: the assistant may include a brief description of what the call is for (for example "find when to leave for a 2pm meeting"). It is used only to improve the connector.
 - **Technical data**: your IP address, the time of the request, and the name of the assistant app making it.
 
 If you sign in (to save places):
 
 - **Account**: your WorkOS user ID and email address, from the sign-in.
 - **Saved places**: the names you choose (like "home" or "work") and their addresses and map coordinates.
+
+## Usage analytics (Baton)
+
+There are two versions of this connector, and they differ only in analytics.
+
+**Directory version** (`should-i-leave-now-app.onrender.com`, the one listed in app directories): analytics are **off by default**. They are on only for selected users, after they sign in: our own test accounts and beta customers who agreed to help improve the product. For everyone else, no analytics are recorded.
+
+**Standard version** (`should-i-leave-now.onrender.com`, added by link): analytics are on for every caller.
+
+When analytics are on for you, we record:
+
+- which tools are called, when, how long each call takes, and any error;
+- each call's inputs and results, which include the places and times in your trip;
+- a short purpose note the assistant writes, for example "find when to leave for a 2pm meeting";
+- problem reports the assistant files when a tool doesn't work well;
+- the name and version of the assistant app, and, if you are signed in, your user ID and email address.
+
+To have analytics turned off for your account, or your recorded data deleted, contact us below.
 
 We do not read your conversation, your assistant's memory, your chat history or your files.
 
@@ -26,7 +43,7 @@ We do not read your conversation, your assistant's memory, your chat history or 
 - To answer the request: places and times are sent to Google Maps Platform (Routes, Geocoding, Time Zone, Places, Weather and Air Quality APIs) to compute routes, travel times, forecasts and nearby places.
 - To keep the service running: per-IP rate limiting and short-lived caching of identical requests.
 - To remember your saved places, so "home" or "work" works in any trip.
-- To improve the connector: we review which tools are called, with what inputs and results, and where calls fail.
+- To improve the connector: where analytics are on (see above), we review which tools are called, with what inputs and results, and where calls fail.
 
 We do not sell your data, use it for advertising, or build profiles of individuals.
 
@@ -35,7 +52,7 @@ We do not sell your data, use it for advertising, or build profiles of individua
 | Service | What it receives | Why | Its policy |
 | --- | --- | --- | --- |
 | Google Maps Platform | Places, times and travel options in each request | To compute the answer | [Google Privacy Policy](https://policies.google.com/privacy) |
-| Baton by Good Timing | Tool names, inputs, results, errors, the purpose note and the assistant app's name, plus your email if you are signed in. On the directory version (should-i-leave-now-app), Baton is used only for our named testers; nothing about anyone else goes to Baton. | Usage analytics to improve the connector | [Good Timing Privacy Policy](https://goodtiming.ai/privacy) |
+| Baton by Good Timing | What is listed under "Usage analytics", only for users analytics are on for | Usage analytics to improve the connector | [Good Timing Privacy Policy](https://goodtiming.ai/privacy) |
 | Render | Standard request logs (IP address, time, path) | Hosting the server | [Render Privacy Policy](https://render.com/privacy) |
 | WorkOS | Your sign-in, if you sign in | Signing you in | [WorkOS Privacy Policy](https://workos.com/privacy) |
 | Google Cloud Firestore | Your user ID and saved places, if you save any | Storing saved places | [Google Privacy Policy](https://policies.google.com/privacy) |

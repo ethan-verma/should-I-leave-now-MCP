@@ -38,3 +38,5 @@ services:
         sync: false
       - key: BATON_USERS
         sync: false
+      - key: OPENAI_APPS_CHALLENGE   # domain check token from OpenAI's plugin portal
+        sync: false

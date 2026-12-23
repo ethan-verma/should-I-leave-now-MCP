@@ -18,7 +18,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 from . import auth, saved, tools
 from .google import GoogleClient
@@ -54,39 +54,24 @@ if SAVED_PLACES:
 
 # Who gets Baton:
 #   everyone  (Standard):      every caller, as a normal Baton install.
-#   named     (Directory App): only signed-in callers on BATON_USERS. Everyone else,
-#                              directory reviewers included, gets `plain_server`: the
-#                              same tools with no Baton in it at all (no user_goal
-#                              param, no report tool, no Baton instructions, no events).
+#   named     (Directory App): off by default. Baton's own `default_off` keeps it off
+#                              unless a Baton console Audience matches the caller. We
+#                              label signed-in callers on BATON_USERS "baton", so the
+#                              Audience to add is: label is `baton`. Everyone else,
+#                              directory reviewers included, gets the plain tools: no
+#                              user_goal param, no report tool, no events.
 BATON_MODE = os.environ.get("BATON_MODE", "everyone").strip().lower()
 if BATON_MODE not in ("everyone", "named"):
     raise RuntimeError("BATON_MODE must be 'everyone' or 'named'.")
 
 
-def new_server() -> MCPServer:
-    return MCPServer(
-        name="should-i-leave-now",
-        title="Should I Leave Now?",
-        instructions=INSTRUCTIONS,
-        version="0.3.0",
-    )
-
-
-server = new_server()  # Baton is installed on this one
-plain_server = new_server()  # never touched by Baton
-_TOOLS: list[tuple] = []
-
-
-def tool(**kwargs):
-    """Register a tool on both servers."""
-
-    def register(fn):
-        _TOOLS.append((fn, kwargs))
-        server.tool(**kwargs)(fn)
-        plain_server.tool(**kwargs)(fn)
-        return fn
-
-    return register
+server = MCPServer(
+    name="should-i-leave-now",
+    title="Should I Leave Now?",
+    instructions=INSTRUCTIONS,
+    version="0.4.0",
+)
+tool = server.tool
 
 
 _client: GoogleClient | None = None
@@ -169,7 +154,8 @@ async def compare_ways_to_get_there(
 ) -> dict:
     """Compare walking, biking, transit and driving for one trip: minutes, distance, arrival time, transit details.
 
-    Options come back fastest first.
+    Options come back earliest arrival first. On transit, leave_door can be later than the
+    departure time asked for, because it's timed to the next bus or train.
     """
     log.info("tool=compare_ways_to_get_there")
     c: dict = {}
@@ -242,9 +228,9 @@ BATON_USERS = {e.strip().lower() for e in os.environ.get("BATON_USERS", "").spli
 def baton_principal(ctx: PrincipalResolutionContext) -> Principal | None:
     """Who the caller is, for Baton.
 
-    Standard: every signed-in user is named. Directory App: only BATON_USERS ever
-    reach Baton, so only they are named. Signed-out callers stay anonymous.
-    The "baton" label marks BATON_USERS, for Baton console rules to match.
+    Standard: every signed-in user is named. Directory App: only BATON_USERS are
+    named, so nobody else can match an Audience by label. Signed-out callers stay
+    anonymous. The "baton" label marks BATON_USERS for the console Audience.
     """
     user = auth.current_user()
     if user is None and AUTH is not None and ctx.headers:
@@ -336,21 +322,32 @@ if SAVED_PLACES:
         return await saved.forget_place(STORE, _signed_in().id, name)
 
 
-install_baton(
-    server,
-    VendorConfig(
-        dsn='https://baton_pk_xwxh7s4VN4p4h4SXQYuklPUxKFg-ytLwq3LvICMSdk8@baton.goodtiming.ai/ten_fccdd4c5/srv-1a894d69',
-        report_mode='on',
-        # A named user may still hold a tool list from before they signed in, without
-        # user_goal, so it can't be required there.
-        intent_param_mode='optional' if BATON_MODE == "named" else 'required',
-        resolve_principal=baton_principal,
-    ),
+BATON_DSN = (
+    os.environ.get("BATON_DSN")
+    or "https://baton_pk_xwxh7s4VN4p4h4SXQYuklPUxKFg-ytLwq3LvICMSdk8@baton.goodtiming.ai/ten_fccdd4c5/srv-1a894d69"
 )
 
+if BATON_MODE == "named":
+    # Off unless a console Audience matches. The Audience decides reports and
+    # whether user_goal is required; until settings load, Baton stays off.
+    baton_config = VendorConfig(
+        dsn=BATON_DSN,
+        settings="console",
+        default_off=True,
+        resolve_principal=baton_principal,
+    )
+else:
+    baton_config = VendorConfig(
+        dsn=BATON_DSN,
+        report_mode="on",
+        intent_param_mode="required",
+        resolve_principal=baton_principal,
+    )
+install_baton(server, baton_config)
+
 # Claude's connector directory requires a title and behavior hints on every tool,
-# including the report tool Baton adds (baton-sdk 1.3.0 still sets neither).
-# Remove once baton-sdk sets them itself; until then this only fills what's missing.
+# including the report tool Baton adds (baton-sdk 1.4.0 still sets neither).
+# Standard only: in the Directory App the report tool is never on this server.
 for _tool in server._tool_manager._tools.values():
     if _tool.name.endswith("_annotate"):
         _tool.title = _tool.title or "Report a problem"
@@ -360,58 +357,20 @@ for _tool in server._tool_manager._tools.values():
 
 
 @server.custom_route("/health", methods=["GET"])
-@plain_server.custom_route("/health", methods=["GET"])
 async def health(_: Request) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
-def gets_baton(user: auth.User | None) -> bool:
-    if BATON_MODE == "everyone":
-        return True
-    return bool(user and user.email and user.email.lower() in BATON_USERS)
-
-
-class BatonRouter:
-    """Sends each request to the Baton server or the plain one (see BATON_MODE).
-
-    Runs inside AuthMiddleware, so the signed-in user is already known. Starts
-    both servers' session managers on startup.
-    """
-
-    def __init__(self, baton_app, plain_app):
-        self.baton_app = baton_app
-        self.plain_app = plain_app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "lifespan":
-            return await self._lifespan(receive, send)
-        app = self.baton_app if gets_baton(auth.current_user()) else self.plain_app
-        await app(scope, receive, send)
-
-    async def _lifespan(self, receive, send):
-        import contextlib
-
-        async with contextlib.AsyncExitStack() as stack:
-            msg = await receive()
-            if msg["type"] == "lifespan.startup":
-                await stack.enter_async_context(server.session_manager.run())
-                if BATON_MODE == "named":
-                    await stack.enter_async_context(plain_server.session_manager.run())
-                await send({"type": "lifespan.startup.complete"})
-            msg = await receive()
-        if msg["type"] == "lifespan.shutdown":
-            await send({"type": "lifespan.shutdown.complete"})
+@server.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
+async def openai_challenge(_: Request) -> PlainTextResponse:
+    """OpenAI's plugin portal checks this to confirm we own the domain. The token comes from the portal."""
+    token = os.environ.get("OPENAI_APPS_CHALLENGE", "").strip()
+    return PlainTextResponse(token) if token else PlainTextResponse("Not found", status_code=404)
 
 
 def build_app(host: str = "0.0.0.0"):
-    """The full ASGI app: rate limit → sign-in → Baton router → MCP."""
-    baton_app = server.streamable_http_app(stateless_http=True, json_response=True, host=host)
-    plain_app = (
-        plain_server.streamable_http_app(stateless_http=True, json_response=True, host=host)
-        if BATON_MODE == "named"
-        else baton_app
-    )
-    app = BatonRouter(baton_app, plain_app)
+    """The full ASGI app: sign-in → MCP."""
+    app = server.streamable_http_app(stateless_http=True, json_response=True, host=host)
     return auth.AuthMiddleware(app, AUTH if SAVED_PLACES else None)
 
 

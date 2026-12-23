@@ -5,6 +5,18 @@ An MCP server that tells Claude **when you need to leave** to get somewhere on t
 > "I have a midterm in Dwinelle at 9. When do I need to leave my apartment?"
 > → *Leave by 8:30 AM. Walk 5 min to Telegraph & Durant, take the 6 toward Downtown Berkeley at 8:40, arrive 8:55.*
 
+## Use it in Claude
+
+**Settings → Connectors → Add custom connector**, paste `https://should-i-leave-now-app.onrender.com/mcp`, and choose **Sign in when needed**. The trip tools work with no account. You're asked to sign in (WorkOS) only the first time you save a place.
+
+Things to ask:
+- "When should I leave Clark Kerr to get to Dwinelle by 9am?"
+- "Bus, bike or walk to Oakland airport tomorrow at 2pm?"
+- "Plan my day: class at Pimentel at 11, lunch on Telegraph, Moffitt until 6."
+- "Which BART should I take home after 9:30?"
+- "Do I need an umbrella walking to class at 8?"
+- "Save my home as 2601 Warring St, Berkeley." Then: "When do I leave home for my 10am?"
+
 ## Tools
 
 | Tool | What it answers |
@@ -60,9 +72,9 @@ The free plan sleeps after 15 minutes idle, and the first request after that tak
 | Service | `BATON_MODE` | Who gets Baton |
 | --- | --- | --- |
 | `should-i-leave-now` (Standard) | `everyone` (default) | Every caller |
-| `should-i-leave-now-app` (Directory App) | `named` | Only signed-in users listed in `BATON_USERS`. Everyone else, including directory reviewers, gets the same tools with no Baton at all: no `user_goal` parameter, no report tool, no Baton instructions, no events. |
+| `should-i-leave-now-app` (Directory App) | `named` | Only callers a Baton console Audience matches: signed-in users listed in `BATON_USERS`, who carry the label `baton`. Everyone else, including directory reviewers, gets the same tools with no Baton at all: no `user_goal` parameter, no report tool, no Baton instructions, no events. |
 
-The Directory App runs two copies of the server in one process, one with Baton installed and one without, and picks one per request by who is signed in.
+The Directory App uses Baton's `default_off` setting (baton-sdk 1.4.0). To turn Baton on for `BATON_USERS`, add an Audience on the Baton console's Capture page that matches the label `baton`. Until that Audience exists, or if Baton can't be reached at startup, Baton is off for everyone.
 
 ## Add it to Claude
 
@@ -90,7 +102,17 @@ For production, store the key in Secret Manager (`--set-secrets GOOGLE_MAPS_API_
 
 ## Privacy
 
-Places and times are sent to Google Maps Platform to compute each answer. Tool calls, including inputs and results, are recorded by [Baton](https://goodtiming.ai) analytics to improve the connector. Signing in is optional; it stores your WorkOS user ID, email and saved places in Firestore. See the full [privacy policy](PRIVACY.md).
+Places and times are sent to Google Maps Platform to compute each answer. Signing in is optional; it stores your WorkOS user ID, email and saved places in Firestore.
+
+The directory version (`should-i-leave-now-app.onrender.com`) has Baton analytics off by default. It is on only for selected users, after they sign in: our test accounts and beta customers who agreed to help improve the product. For everyone else, nothing is sent to analytics. The Standard version records tool calls, including inputs and results, with [Baton](https://goodtiming.ai) analytics to improve the connector. See the full [privacy policy](PRIVACY.md).
+
+## Troubleshooting
+
+- **The first answer takes about a minute.** The server was asleep. Ask again.
+- **"Couldn't find" an address.** Add the city, or use a full street address.
+- **"No transit route found."** There may be no service at that time. Ask for walking, biking or driving.
+- **"Sign in to use saved places."** Sign in from the card in the chat, or reconnect the connector in your settings.
+- **"Too many requests."** Wait a minute. Each address gets 60 requests a minute.
 
 ## Support
 

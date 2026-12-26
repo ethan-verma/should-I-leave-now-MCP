@@ -160,7 +160,9 @@ def _wrap(e: GoogleAPIError) -> ToolError:
     return ToolError(str(e))
 
 
-def _no_route(mode: str, origin: str, destination: str) -> ToolError:
+async def _no_route(client: GoogleClient, mode: str, origin: str, destination: str) -> ToolError:
+    """Google also returns no route for an address it can't find. If that's why, geocode raises and says which one."""
+    await asyncio.gather(client.geocode(origin), client.geocode(destination))
     hint = " Try mode='walk', 'bicycle' or 'drive'." if mode == "TRANSIT" else ""
     return ToolError(f"No {mode.lower()} route found from '{origin}' to '{destination}'.{hint}")
 
@@ -172,7 +174,7 @@ async def arrive_by_leg(
     if mode == "TRANSIT":
         route = await client.compute_route(origin, destination, mode, arrival_time=target)
         if route is None:
-            raise _no_route(mode, origin, destination)
+            raise await _no_route(client, mode, origin, destination)
         window = transit_window(route)
         if window:
             return route, window[0], window[1]
@@ -187,7 +189,7 @@ async def arrive_by_leg(
         for _ in range(3):
             route = await client.compute_route(origin, destination, mode, departure_time=depart)
             if route is None:
-                raise _no_route(mode, origin, destination)
+                raise await _no_route(client, mode, origin, destination)
             guess = max(target - timedelta(seconds=seconds(route["duration"])), soonest)
             if abs((guess - depart).total_seconds()) < 60:
                 break
@@ -196,7 +198,7 @@ async def arrive_by_leg(
 
     route = await client.compute_route(origin, destination, mode)
     if route is None:
-        raise _no_route(mode, origin, destination)
+        raise await _no_route(client, mode, origin, destination)
     return route, target - timedelta(seconds=seconds(route.get("duration"))), target
 
 
@@ -206,7 +208,7 @@ async def depart_at_leg(
     """Plan a trip leaving at `depart`. Returns (route, departure, arrival)."""
     route = await client.compute_route(origin, destination, mode, departure_time=depart)
     if route is None:
-        raise _no_route(mode, origin, destination)
+        raise await _no_route(client, mode, origin, destination)
     window = transit_window(route) if mode == "TRANSIT" else None
     if window:
         return route, window[0], window[1]
@@ -292,7 +294,7 @@ async def compare_ways_to_get_there(
 ) -> dict:
     wanted = [normalize_mode(m) for m in (modes or ["transit", "walk", "bicycle", "drive"])]
     try:
-        tz, origin_name = await place_tz(client, origin)
+        (tz, origin_name), _ = await asyncio.gather(place_tz(client, origin), client.geocode(destination))
     except GoogleAPIError as e:
         raise _wrap(e)
     now = now_utc()
@@ -308,15 +310,15 @@ async def compare_ways_to_get_there(
         if route is None:
             return {"mode": mode.lower(), "error": "no route"}
         trip = summarize(route, tz)
-        arrive = depart + timedelta(minutes=trip["door_to_door_minutes"])
-        if mode == "TRANSIT":
-            window = transit_window(route)
-            if window:
-                arrive = window[1]
-        return {"mode": mode.lower(), "arrives": clock(arrive, tz), **trip}
+        window = transit_window(route) if mode == "TRANSIT" else None
+        leave, arrive = window or (depart, depart + timedelta(seconds=seconds(route.get("duration"))))
+        arrivals[mode.lower()] = arrive
+        return {"mode": mode.lower(), "leave_door": clock(leave, tz), "arrives": clock(arrive, tz), **trip}
 
+    arrivals: dict[str, datetime] = {}
     results = await asyncio.gather(*(one(m) for m in wanted))
-    ok = sorted((r for r in results if "error" not in r), key=lambda r: r["door_to_door_minutes"])
+    # By arrival, not trip length: a short train ride can still get there last if the train is a long wait.
+    ok = sorted((r for r in results if "error" not in r), key=lambda r: arrivals[r["mode"]])
     failed = [r for r in results if "error" in r]
     return {
         "from": origin_name,

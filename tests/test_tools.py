@@ -181,9 +181,21 @@ async def test_compare_sorts_fastest_first_and_reports_missing_modes():
     )
     out = await tools.compare_ways_to_get_there(make(fake), "home", "Dwinelle Hall")
     assert out["fastest"] == "bicycle"
-    assert [o["mode"] for o in out["options"]] == ["bicycle", "transit", "walk", "drive"]
+    # The bus trip is shorter than the walk (25 vs 30 min) but arrives later (8:55 vs 8:30).
+    assert [o["mode"] for o in out["options"]] == ["bicycle", "walk", "transit", "drive"]
     assert out["options"][-1]["error"] == "no route"
-    assert out["options"][1]["arrives"] == "8:55 AM"
+    bus = out["options"][2]
+    assert (bus["leave_door"], bus["arrives"], bus["door_to_door_minutes"]) == ("8:35 AM", "8:55 AM", 25)
+
+
+async def test_no_route_names_the_address_google_cannot_find():
+    client = make(FakeGoogle())  # Google answers "no route" for everything
+    with pytest.raises(ToolError, match="Couldn't find 'qqzzxx'"):
+        await tools.when_to_leave(client, "qqzzxx", "Dwinelle Hall", "2026-11-04T09:00")
+    with pytest.raises(ToolError, match="Couldn't find 'qqzzxx'"):
+        await tools.compare_ways_to_get_there(client, "home", "qqzzxx")
+    with pytest.raises(ToolError, match="No transit route found"):
+        await tools.when_to_leave(client, "home", "Dwinelle Hall", "2026-11-04T09:00")
 
 
 def _hour(start, end, rain, temp, kind=None):

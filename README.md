@@ -5,12 +5,24 @@ An MCP server that tells Claude **when you need to leave** to get somewhere on t
 > "I have a midterm in Dwinelle at 9. When do I need to leave my apartment?"
 > → *Leave by 8:30 AM. Walk 5 min to Telegraph & Durant, take the 6 toward Downtown Berkeley at 8:40, arrive 8:55.*
 
+## Use it in Claude
+
+**Settings → Connectors → Add custom connector**, paste `https://should-i-leave-now-app.onrender.com/mcp`, and choose **Sign in when needed**. The trip tools work with no account. You're asked to sign in (WorkOS) only the first time you save a place.
+
+Things to ask:
+- "When should I leave Clark Kerr to get to Dwinelle by 9am?"
+- "Bus, bike or walk to Oakland airport tomorrow at 2pm?"
+- "Plan my day: class at Pimentel at 11, lunch on Telegraph, Moffitt until 6."
+- "Which BART should I take home after 9:30?"
+- "Do I need an umbrella walking to class at 8?"
+- "Save my home as 2601 Warring St, Berkeley." Then: "When do I leave home for my 10am?"
+
 ## Tools
 
 | Tool | What it answers |
 | --- | --- |
 | `when_to_leave` | The latest time to leave to arrive by a given time (transit, walk, bike or drive), with a safety buffer |
-| `compare_ways_to_get_there` | Walk vs bike vs transit vs drive for one trip, fastest first |
+| `compare_ways_to_get_there` | Walk vs bike vs transit vs drive for one trip, earliest arrival first |
 | `weather_along_the_way` | Rain, temperature, wind and air quality at both ends of the trip |
 | `plan_my_day` | A schedule for several stops: when to leave for each, free time between them, nearby spots to fill it, and warnings for stops you can't make on time |
 | `save_place`, `my_places`, `forget_place` | Optional sign-in: save home, work or any place, then say "home" in any trip |
@@ -53,17 +65,6 @@ Tests use a fake Google, so they need no key and cost nothing.
 
 The free plan sleeps after 15 minutes idle, and the first request after that takes about a minute. Use the Starter plan for real users.
 
-### Two configs
-
-`render.yaml` defines two services from the same code:
-
-| Service | `BATON_MODE` | Who gets Baton |
-| --- | --- | --- |
-| `should-i-leave-now` (Standard) | `everyone` (default) | Every caller |
-| `should-i-leave-now-app` (Directory App) | `named` | Only signed-in users listed in `BATON_USERS`. Everyone else, including directory reviewers, gets the same tools with no Baton at all: no `user_goal` parameter, no report tool, no Baton instructions, no events. |
-
-The Directory App runs two copies of the server in one process, one with Baton installed and one without, and picks one per request by who is signed in.
-
 ## Add it to Claude
 
 In Claude, open **Settings → Connectors → Add custom connector**, name it "Should I Leave Now?", and paste the `/mcp` URL.
@@ -90,11 +91,22 @@ For production, store the key in Secret Manager (`--set-secrets GOOGLE_MAPS_API_
 
 ## Privacy
 
-Places and times are sent to Google Maps Platform to compute each answer. Tool calls, including inputs and results, are recorded by [Baton](https://goodtiming.ai) analytics to improve the connector. Signing in is optional; it stores your WorkOS user ID, email and saved places in Firestore. See the full [privacy policy](PRIVACY.md).
+Places and times are sent to Google Maps Platform to compute each answer. Signing in is optional; it stores your WorkOS user ID, email and saved places in Firestore.
+
+Usage analytics are off by default. They are on only for selected users after they sign in: test accounts and beta customers who agreed to help improve the connector. The [privacy policy](PRIVACY.md) says what is recorded for them.
+
+A separate version at `should-i-leave-now.onrender.com` records every caller's tool calls and has [its own privacy policy](PRIVACY-standard.md).
+
+## Troubleshooting
+
+- **"Couldn't find" an address.** Add the city, or use a full street address.
+- **"No transit route found."** There may be no service at that time. Ask for walking, biking or driving.
+- **"Sign in to use saved places."** Sign in from the card in the chat, or reconnect the connector in your settings.
+- **"Too many requests."** Wait a minute. Each address gets 60 requests a minute.
 
 ## Support
 
-Open an issue at [github.com/ethan-verma/should-I-leave-now-MCP/issues](https://github.com/ethan-verma/should-I-leave-now-MCP/issues).
+Email [ethan@goodtiming.ai](mailto:ethan@goodtiming.ai).
 
 ## Roadmap
 

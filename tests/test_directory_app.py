@@ -1,7 +1,7 @@
 """The Directory App (BATON_MODE=named) over real HTTP, with a stand-in for the Baton console.
 
-What a directory reviewer gets must be the same as a server with no Baton, and
-only a signed-in BATON_USERS caller may be recorded.
+Callers who aren't listed get the same server as one with no Baton, and only a
+signed-in BATON_USERS caller may be recorded.
 """
 
 import gzip
@@ -124,7 +124,7 @@ INIT = {
 }
 
 
-def test_reviewers_and_strangers_get_the_server_without_baton(start):
+def test_unlisted_callers_get_the_server_without_baton(start):
     with_baton, console = start([TESTERS, EVERYONE])
     without, _ = start([EVERYONE], BATON_DISABLED="1")
     for token in (None, "good-token"):

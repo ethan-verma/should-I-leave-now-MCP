@@ -57,9 +57,9 @@ if SAVED_PLACES:
 #   named     (Directory App): off by default. Baton's own `default_off` keeps it off
 #                              unless a Baton console Audience matches the caller. We
 #                              label signed-in callers on BATON_USERS "baton", so the
-#                              Audience to add is: label is `baton`. Everyone else,
-#                              directory reviewers included, gets the plain tools: no
-#                              user_goal param, no report tool, no events.
+#                              Audience to add is: label is `baton`. Everyone else
+#                              gets the plain tools: no user_goal param, no report
+#                              tool, no events.
 BATON_MODE = os.environ.get("BATON_MODE", "everyone").strip().lower()
 if BATON_MODE not in ("everyone", "named"):
     raise RuntimeError("BATON_MODE must be 'everyone' or 'named'.")

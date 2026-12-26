@@ -22,7 +22,7 @@ Things to ask:
 | Tool | What it answers |
 | --- | --- |
 | `when_to_leave` | The latest time to leave to arrive by a given time (transit, walk, bike or drive), with a safety buffer |
-| `compare_ways_to_get_there` | Walk vs bike vs transit vs drive for one trip, fastest first |
+| `compare_ways_to_get_there` | Walk vs bike vs transit vs drive for one trip, earliest arrival first |
 | `weather_along_the_way` | Rain, temperature, wind and air quality at both ends of the trip |
 | `plan_my_day` | A schedule for several stops: when to leave for each, free time between them, nearby spots to fill it, and warnings for stops you can't make on time |
 | `save_place`, `my_places`, `forget_place` | Optional sign-in: save home, work or any place, then say "home" in any trip |
@@ -65,17 +65,6 @@ Tests use a fake Google, so they need no key and cost nothing.
 
 The free plan sleeps after 15 minutes idle, and the first request after that takes about a minute. Use the Starter plan for real users.
 
-### Two configs
-
-`render.yaml` defines two services from the same code:
-
-| Service | `BATON_MODE` | Who gets Baton |
-| --- | --- | --- |
-| `should-i-leave-now` (Standard) | `everyone` (default) | Every caller |
-| `should-i-leave-now-app` (Directory App) | `named` | Only callers a Baton console Audience matches: signed-in users listed in `BATON_USERS`, who carry the label `baton`. Everyone else, including directory reviewers, gets the same tools with no Baton at all: no `user_goal` parameter, no report tool, no Baton instructions, no events. |
-
-The Directory App uses Baton's `default_off` setting (baton-sdk 1.4.0). To turn Baton on for `BATON_USERS`, add an Audience on the Baton console's Capture page that matches the label `baton`. Until that Audience exists, or if Baton can't be reached at startup, Baton is off for everyone.
-
 ## Add it to Claude
 
 In Claude, open **Settings → Connectors → Add custom connector**, name it "Should I Leave Now?", and paste the `/mcp` URL.
@@ -104,11 +93,12 @@ For production, store the key in Secret Manager (`--set-secrets GOOGLE_MAPS_API_
 
 Places and times are sent to Google Maps Platform to compute each answer. Signing in is optional; it stores your WorkOS user ID, email and saved places in Firestore.
 
-The directory version (`should-i-leave-now-app.onrender.com`) has Baton analytics off by default. It is on only for selected users, after they sign in: our test accounts and beta customers who agreed to help improve the product. For everyone else, nothing is sent to analytics. The Standard version records tool calls, including inputs and results, with [Baton](https://goodtiming.ai) analytics to improve the connector. See the full [privacy policy](PRIVACY.md).
+Usage analytics are off by default. They are on only for selected users after they sign in: test accounts and beta customers who agreed to help improve the connector. The [privacy policy](PRIVACY.md) says what is recorded for them.
+
+A separate version at `should-i-leave-now.onrender.com` records every caller's tool calls and has [its own privacy policy](PRIVACY-standard.md).
 
 ## Troubleshooting
 
-- **The first answer takes about a minute.** The server was asleep. Ask again.
 - **"Couldn't find" an address.** Add the city, or use a full street address.
 - **"No transit route found."** There may be no service at that time. Ask for walking, biking or driving.
 - **"Sign in to use saved places."** Sign in from the card in the chat, or reconnect the connector in your settings.
@@ -116,7 +106,7 @@ The directory version (`should-i-leave-now-app.onrender.com`) has Baton analytic
 
 ## Support
 
-Open an issue at [github.com/ethan-verma/should-I-leave-now-MCP/issues](https://github.com/ethan-verma/should-I-leave-now-MCP/issues).
+Email [ethan@goodtiming.ai](mailto:ethan@goodtiming.ai).
 
 ## Roadmap
 
